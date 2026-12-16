@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "layoutlens"
+version = "0.1.0"
+description = "CPU floor plan segmentation and evaluation for walls, windows and doors"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=2,<3",
+    "onnxruntime>=1.23,<2",
+    "Pillow>=12,<15",
+]
+
+[project.optional-dependencies]
+train = ["onnx>=1.18,<2", "scipy>=1.14,<2"]
+export = ["onnx>=1.18,<2", "torch>=2.6", "torchvision", "segmentation-models-pytorch>=0.4,<1"]
+test = ["pytest>=8"]
+
+[tool.setuptools]
+packages = ["layoutlens"]
