@@ -29,6 +29,8 @@ from .inference import (
     segmentation_mask,
 )
 
+MODEL_FILENAME = "LayoutLens.onnx"
+
 
 def samples(folder, split):
     paths = sorted((folder / "images" / split).glob("*.png"))
@@ -241,6 +243,31 @@ def opening_counts(mask, openings, aspect):
     return np.array(counts)
 
 
+def opening_metrics(per_plan):
+    """Summarize one-to-one matches without averaging away incomplete plans."""
+    counts = np.stack(per_plan)
+    misses = (counts[:, :, 0] < counts[:, :, 2]).any(axis=1)
+    extras = (counts[:, :, 1] > 0).any(axis=1)
+    exact = int(np.count_nonzero(~(misses | extras)))
+    report = {
+        "plan_openings": {
+            "exact": exact,
+            "exact_rate": exact / len(counts),
+            "with_misses": int(misses.sum()),
+            "with_extras": int(extras.sum()),
+        }
+    }
+    for kind, (hits, extra, labels) in zip(
+        ("door", "window"), counts.sum(axis=0), strict=True
+    ):
+        report[kind] = {
+            "hits": int(hits),
+            "false_positives": int(extra),
+            "labels": int(labels),
+        }
+    return report
+
+
 def calibration_bias(offset):
     return np.array([0, 0.4 - offset, -0.5 - offset, -0.5 - offset], dtype=np.float32)
 
@@ -256,7 +283,7 @@ def validate(model, validation, fitted):
     results = [{"head": "original"}, {"head": "original_mirrored"}]
     results.extend({"head": "fitted", "offset": z} for z in offsets)
     totals = np.zeros((len(results), 4, 4), dtype=np.int64)
-    detections = np.zeros((len(results), 2, 3), dtype=np.int64)
+    detections = [[] for _ in results]
     regressions = [[] for _ in results]
     for pair in validation:
         tensor, truth, openings, aspect = read_pair(pair, size)
@@ -280,7 +307,7 @@ def validate(model, validation, fitted):
             matrix = confusion(truth, mask)
             totals[index] += matrix
             counts = opening_counts(mask, openings, aspect)
-            detections[index] += counts
+            detections[index].append(counts)
             if index == 0:
                 baseline_counts = counts
             for kind, current, previous in zip(
@@ -307,14 +334,7 @@ def validate(model, validation, fitted):
     for index, row in enumerate(results):
         row.update(metrics(totals[index]))
         row["regressed_images"] = regressions[index]
-        for kind, (hits, false_positives, labels) in zip(
-            ("door", "window"), detections[index], strict=True
-        ):
-            row[kind] = {
-                "hits": int(hits),
-                "false_positives": int(false_positives),
-                "labels": int(labels),
-            }
+        row.update(opening_metrics(detections[index]))
     return results
 
 
@@ -353,7 +373,7 @@ def export_candidate(model, fitted, chosen, destination):
     set_head(model, params)
     onnx.checker.check_model(model)
     with TemporaryDirectory(dir=destination.parent) as directory:
-        path = Path(directory) / "candidate.onnx"
+        path = Path(directory) / destination.name
         onnx.save(model, path)
         cpu_session(ort, str(path))
         path.replace(destination)
@@ -370,7 +390,7 @@ def main():
     parser.add_argument(
         "output",
         type=Path,
-        help="New directory for the candidate and validation report",
+        help=f"New directory for {MODEL_FILENAME} and validation.json",
     )
     args = parser.parse_args()
     train = unique_pairs(args.dataset, "train")
@@ -393,6 +413,9 @@ def main():
     fitted = fit(inputs, targets, weights, initial)
     results = validate(model, validation.values(), fitted)
     chosen = choose_candidate(results)
+    if chosen is not None:
+        export_candidate(model, fitted, chosen, args.output / MODEL_FILENAME)
+        chosen = {**chosen, "filename": MODEL_FILENAME}
     report = {
         "model_sha256": hashlib.sha256(args.model.read_bytes()).hexdigest(),
         "training_images": len(train),
@@ -408,7 +431,6 @@ def main():
     if chosen is None:
         print("No candidate passed validation.")
         return
-    export_candidate(model, fitted, chosen, args.output / "candidate.onnx")
     print(json.dumps(chosen))
 
 

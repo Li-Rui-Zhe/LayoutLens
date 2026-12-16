@@ -8,7 +8,14 @@ import numpy as np
 import onnxruntime as ort
 
 from .inference import cpu_session, predict_tensor
-from .train import confusion, metrics, opening_counts, read_pair, unique_pairs
+from .train import (
+    confusion,
+    metrics,
+    opening_counts,
+    opening_metrics,
+    read_pair,
+    unique_pairs,
+)
 
 
 def evaluate(model, dataset):
@@ -16,25 +23,19 @@ def evaluate(model, dataset):
     session = cpu_session(ort, str(model))
     size = tuple(reversed(session.get_inputs()[0].shape[2:]))
     total = np.zeros((4, 4), dtype=np.int64)
-    counts = np.zeros((2, 3), dtype=np.int64)
+    detections = []
     for pair in pairs.values():
         tensor, truth, openings, aspect = read_pair(pair, size)
         mask = predict_tensor(session, tensor)
         total += confusion(truth, mask)
-        counts += opening_counts(mask, openings, aspect)
+        detections.append(opening_counts(mask, openings, aspect))
 
-    report = {
+    return {
         "images": len(pairs),
         "class_order": ["wall", "window", "door"],
         **metrics(total),
+        **opening_metrics(detections),
     }
-    for kind, (hits, extra, labels) in zip(("door", "window"), counts, strict=True):
-        report[kind] = {
-            "hits": int(hits),
-            "false_positives": int(extra),
-            "labels": int(labels),
-        }
-    return report
 
 
 def main():

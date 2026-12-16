@@ -125,7 +125,7 @@ def opening_components(mask):
             continue
         bounds = (left - 1, top - 1, right, bottom)
         blobs.append((area, CLASSES[kind], bounds))
-    return sorted(blobs, key=lambda item: -item[0])[:40]
+    return sorted(blobs, key=lambda item: -item[0])
 
 
 def opening_key(kind, box):
@@ -136,15 +136,22 @@ def opening_key(kind, box):
 
 def unmatched_openings(previous, current):
     """Match openings once by class and exact centre, regardless of area order."""
-    remaining = [(kind, box) for _, kind, box in current]
+    by_center = {}
+    for index, (_, kind, box) in enumerate(current):
+        by_center.setdefault(opening_key(kind, box), []).append(index)
+    matched = set()
     lost = []
     for _, kind, box in previous:
-        key = opening_key(kind, box)
-        matches = [item for item in remaining if opening_key(*item) == key]
-        if len(matches) == 1:
-            remaining.remove(matches[0])
+        matches = by_center.get(opening_key(kind, box), ())
+        if len(matches) == 1 and matches[0] not in matched:
+            matched.add(matches[0])
         else:
             lost.append(box)
+    remaining = [
+        (kind, box)
+        for index, (_, kind, box) in enumerate(current)
+        if index not in matched
+    ]
     return lost, remaining
 
 
@@ -163,10 +170,21 @@ def supported_fragment(box, baseline, reference, refined):
         for _, kind, (x1, y1, x2, y2) in baseline
         if kind == "door"
     ]
-    if len(sizes) >= 3 and np.all(
-        np.array(sorted((width, height))) * 2 < np.median(sizes, axis=0)
-    ):
-        return False
+    if len(sizes) >= 3:
+        typical = np.median(sizes, axis=0)
+        if np.all(np.array(sorted((width, height))) * 2 < typical):
+            return False
+        # A fragment against a single wall can be a symbol in open space.
+        # Look for wall pixels beyond both ends within one door span.
+        reach = max(width, height, int(typical[1]))
+        if width >= height:
+            before = refined[top:bottom, max(0, left - reach) : left]
+            after = refined[top:bottom, right : right + reach]
+        else:
+            before = refined[max(0, top - reach) : top, left:right]
+            after = refined[bottom : bottom + reach, left:right]
+        if not (np.any(before == 1) and np.any(after == 1)):
+            return False
     if any(
         left < x2 and right > x1 and top < y2 and bottom > y1
         for _, _, (x1, y1, x2, y2) in baseline
@@ -240,8 +258,7 @@ def refined_mask(original, mirrored, reference):
     for left, top, right, bottom in restore:
         region = np.s_[max(0, top - 1) : bottom + 1, max(0, left - 1) : right + 1]
         refined[region] = reference[region]
-    # Local repairs can join neighbouring components or displace a small
-    # opening from the top 40. Recheck the exact list consumed by review.
+    # A repair can join neighbouring components. Check all openings again.
     if restore:
         adjusted = refined.copy()
         refine_opening_interiors(reference, merged, adjusted, baseline)

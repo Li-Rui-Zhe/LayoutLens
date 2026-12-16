@@ -31,6 +31,21 @@ def test_opening_components_preserve_edges_and_separate_rows():
     ]
 
 
+def test_refinement_preserves_small_openings_beyond_the_first_forty():
+    reference = np.zeros((128, 128), dtype=np.uint8)
+    for index in range(40):
+        row, col = divmod(index, 8)
+        top, left = row * 12, col * 14
+        reference[top : top + 4, left : left + 10] = 2 + index % 2
+    logits = np.zeros((4, 128, 128), dtype=np.float32)
+    logits[2, reference == 2] = 10
+    logits[3, reference == 3] = 10
+    reference[90:93, 10:19] = 3
+    reference[100:103, 20:29] = 2
+    assert len(opening_components(reference)) == 42
+    assert np.array_equal(refined_mask(logits, logits, reference), reference)
+
+
 @pytest.mark.parametrize("label", [2, 3])
 def test_jamb_drift_keeps_frame_and_repairs_inner_gap(label):
     reference = np.zeros((128, 128), dtype=np.uint8)
@@ -61,10 +76,33 @@ def test_door_scale_rejects_only_fragments_small_in_both_dimensions():
     baseline = opening_components(reference)
     reference[80:82, 10:30] = 3
     refined = reference.copy()
+    refined[80:90, :10] = 1
+    refined[80:90, 50:] = 1
     refined[80:84, 10:50] = 3
     assert not supported_fragment((10, 80, 30, 84), baseline, reference, refined)
     assert supported_fragment((10, 80, 50, 84), baseline, reference, refined)
     assert supported_fragment((10, 80, 30, 90), baseline, reference, refined)
+
+
+@pytest.mark.parametrize("vertical", [False, True])
+def test_door_fragment_requires_support_at_both_ends_when_scale_is_known(vertical):
+    reference = np.zeros((128, 128), dtype=np.uint8)
+    for top in (10, 30, 50):
+        reference[top : top + 4, 10:30] = 3
+    reference[80:82, 45:53] = 3
+    refined = reference.copy()
+    refined[80:84, 40:60] = 3
+    refined[80:84, 62:90] = 1
+    refined[80:84, :15] = 1
+    box = (40, 80, 60, 84)
+    if vertical:
+        reference, refined = reference.T, refined.T
+        box = (80, 40, 84, 60)
+    baseline = opening_components(reference)
+    assert not supported_fragment(box, baseline, reference, refined)
+    wall = refined.T if vertical else refined
+    wall[80:84, 30:38] = 1
+    assert supported_fragment(box, baseline, reference, refined)
 
 
 def test_refinement_keeps_adjacent_windows_separate():
@@ -175,7 +213,7 @@ def test_refined_worker_reverses_the_mirror_before_combining_views():
     session.run.side_effect = [[forward_logits, raw], [mirrored]]
     image = Image.new("RGB", (128, 128), "white")
     image.putpixel((0, 0), (0, 0, 0))
-    result = predict(runtime, "candidate.onnx", image)
+    result = predict(runtime, "LayoutLens.onnx", image)
     assert (result[20:24, 16:28] == 3).all()
     assert not result[:, 100:112].any()
     forward, flipped = session.run.call_args_list

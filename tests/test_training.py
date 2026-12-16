@@ -2,7 +2,12 @@ import pytest
 from PIL import Image
 
 from layoutlens.inference import read_image
-from layoutlens.train import choose_candidate, opening_counts, read_pair
+from layoutlens.train import (
+    choose_candidate,
+    opening_counts,
+    opening_metrics,
+    read_pair,
+)
 
 
 def test_transparent_plan_and_polygon_ids_match_inference(tmp_path):
@@ -18,6 +23,32 @@ def test_transparent_plan_and_polygon_ids_match_inference(tmp_path):
     _, mask, openings, aspect = read_pair((source, labels), (64, 64))
     assert mask[8, [4, 20, 45]].tolist() == [1, 3, 2]
     assert opening_counts(mask, openings, aspect).tolist() == [[1, 0, 1], [1, 0, 1]]
+
+
+def test_plan_metrics_count_missing_and_extra_openings_independently():
+    report = opening_metrics(
+        [
+            [[1, 0, 1], [1, 0, 1]],
+            [[0, 0, 1], [1, 0, 1]],
+            [[1, 0, 1], [1, 1, 1]],
+            [[1, 1, 1], [0, 0, 1]],
+        ]
+    )
+    assert report["plan_openings"] == {
+        "exact": 1,
+        "exact_rate": 0.25,
+        "with_misses": 2,
+        "with_extras": 2,
+    }
+    assert (
+        report["door"]
+        == report["window"]
+        == {
+            "hits": 3,
+            "false_positives": 1,
+            "labels": 4,
+        }
+    )
 
 
 @pytest.mark.parametrize("failure", ["lost_hits", "added_false_positives"])
