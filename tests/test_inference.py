@@ -1,6 +1,7 @@
 # Adapted from LayoutSculpt for standalone use in LayoutLens.
 import json
 import sys
+import tarfile
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -8,10 +9,13 @@ import numpy as np
 import pytest
 from PIL import Image
 
+from layoutlens import check_windows
 from layoutlens.inference import (
     REFERENCE_OUTPUT,
+    image_tensor,
     opening_components,
     predict,
+    recover_windows,
     refined_mask,
     supported_fragment,
 )
@@ -192,6 +196,130 @@ def test_refinement_keeps_door_position_when_one_jamb_moves_a_pixel(vertical):
     assert np.array_equal(refined_mask(logits, logits, reference), reference)
 
 
+@pytest.fixture
+def window_plan():
+    pixels = np.full((128, 128), 255, dtype=np.uint8)
+    mask = np.zeros_like(pixels)
+    for top in (10, 50, 90):
+        pixels[top : top + 8, 8:19] = 0
+        pixels[top : top + 8, 53:63] = 0
+        pixels[top : top + 2, 22:50] = 0
+        pixels[top + 6 : top + 8, 22:50] = 0
+        if top != 90:
+            mask[top : top + 8, 22:50] = 2
+    return pixels, mask
+
+
+@pytest.mark.parametrize("vertical", [False, True])
+def test_only_dual_output_recovers_matching_window(window_plan, vertical):
+    pixels, mask = window_plan
+    expected = mask.copy()
+    expected[90:98, 22:50] = 2
+    if vertical:
+        pixels, mask, expected = pixels.T, mask.T, expected.T
+    image = Image.fromarray(pixels).convert("RGB")
+    runtime = Mock()
+    session = runtime.InferenceSession.return_value
+    session.get_providers.return_value = ["CPUExecutionProvider"]
+    session.get_inputs.return_value = [
+        SimpleNamespace(type="tensor(float)", shape=[1, 3, 128, 128], name="image")
+    ]
+    session.get_outputs.return_value = [
+        SimpleNamespace(name="logits"),
+        SimpleNamespace(name=REFERENCE_OUTPUT),
+    ]
+    logits = np.zeros((1, 4, 128, 128), dtype=np.float32)
+    logits[0, 2, mask == 2] = 10
+    session.run.side_effect = [[logits], [logits, logits], [logits[:, :, :, ::-1]]]
+    assert np.array_equal(predict(runtime, "structure.onnx", image), mask)
+    assert np.array_equal(predict(runtime, "LayoutLens.onnx", image), expected)
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "no_anchor",
+        "one_wall",
+        "single_line",
+        "window",
+        "crossing",
+        "two_doors",
+        "small",
+    ],
+)
+def test_window_recovery_skips_ambiguous_symbols(window_plan, case):
+    pixels, mask = window_plan
+    if case == "no_anchor":
+        mask.fill(0)
+    elif case == "one_wall":
+        pixels[90:98, 53:63] = 255
+    elif case == "single_line":
+        pixels[90:92, 22:50] = 255
+    elif case == "window":
+        mask[90:98, 50:62] = 2
+    elif case == "crossing":
+        mask[90:98, 22:60] = 3
+    elif case == "two_doors":
+        mask[90:98, 22:34] = 3
+        mask[90:98, 36:50] = 3
+    elif case == "small":
+        mask[90:98, 22:30] = 3
+    mask.flags.writeable = False
+    tensor = image_tensor(Image.fromarray(pixels).convert("RGB"), 128, 128)
+    assert np.array_equal(recover_windows(mask, tensor), mask)
+
+
+@pytest.mark.parametrize("second_anchor", [False, True])
+def test_recovered_window_cannot_itself_justify_replacing_door(
+    window_plan, second_anchor
+):
+    pixels, mask = window_plan
+    if not second_anchor:
+        mask[50:58] = 0
+    mask[90:98, 23:49] = 3
+    mask.flags.writeable = False
+    tensor = image_tensor(Image.fromarray(pixels).convert("RGB"), 128, 128)
+    expected = mask.copy()
+    expected[50:58, 22:50] = 2
+    if second_anchor:
+        expected[90:98, 22:50] = 2
+    assert np.array_equal(recover_windows(mask, tensor), expected)
+
+
+def test_check_windows_fails_on_single_false_positive(
+    window_plan, tmp_path, monkeypatch, capsys
+):
+    pixels, mask = window_plan
+    image = tmp_path / "plan.png"
+    Image.fromarray(pixels).save(image)
+    with tarfile.open(tmp_path / "images_test.tar", "w") as archive:
+        archive.add(image, arcname="images/plan.png")
+    labels = [{"type": "window", "center": [36, y]} for y in (14, 54)]
+    row = {
+        "id": "plan",
+        "image": "images/plan.png",
+        "frame": 128,
+        "gt": {"walls": [{"openings": labels}]},
+    }
+    (tmp_path / "test.jsonl").write_text((json.dumps(row) + "\n") * 2)
+    session = Mock()
+    session.get_inputs.return_value = [SimpleNamespace(shape=[1, 3, 128, 128])]
+    session.get_outputs.return_value = [Mock(), SimpleNamespace(name=REFERENCE_OUTPUT)]
+    monkeypatch.setattr(check_windows, "cpu_session", Mock(return_value=session))
+    predict_once = Mock(return_value=mask)
+    monkeypatch.setattr(check_windows, "predict_tensor", predict_once)
+    monkeypatch.setattr(
+        sys, "argv", ["check_windows", "model.onnx", str(tmp_path), "--count", "2"]
+    )
+    with pytest.raises(SystemExit, match="1"):
+        check_windows.main()
+    report = json.loads(capsys.readouterr().out)
+    assert report["regressions"] == ["plan"]
+    assert report["before"]["window"]["false_positives"] == 0
+    assert report["after"]["window"]["false_positives"] == 1
+    assert report["images"] == predict_once.call_count == 1
+
+
 def test_refined_worker_reverses_the_mirror_before_combining_views():
     runtime = Mock()
     session = runtime.InferenceSession.return_value
@@ -222,11 +350,27 @@ def test_refined_worker_reverses_the_mirror_before_combining_views():
     )
 
 
+def test_worker_explains_missing_files(tmp_path, monkeypatch, capsys):
+    model = tmp_path / "absent.onnx"
+    monkeypatch.setattr(
+        sys, "argv", ["worker", str(model), str(tmp_path / "plan.png"), "mask.png"]
+    )
+    with pytest.raises(SystemExit, match="2"):
+        run_worker()
+    assert "找不到模型" in capsys.readouterr().err
+    model.touch()
+    with pytest.raises(SystemExit, match="2"):
+        run_worker()
+    assert "找不到户型图" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("device_args", [[], ["--device", "auto"], ["--device", "cpu"]])
 def test_worker_only_uses_cpu_with_legacy_options(
     device_args, tmp_path, monkeypatch, capsys
 ):
     source, output = tmp_path / "source.png", tmp_path / "mask.png"
+    model = tmp_path / "model.onnx"
+    model.touch()
     Image.new("RGB", (128, 128), "white").save(source)
     runtime = Mock()
     session = runtime.InferenceSession.return_value
@@ -239,13 +383,13 @@ def test_worker_only_uses_cpu_with_legacy_options(
     session.run.return_value = [logits]
     monkeypatch.setitem(sys.modules, "onnxruntime", runtime)
     monkeypatch.setattr(
-        sys, "argv", ["worker", "model.onnx", str(source), str(output), *device_args]
+        sys, "argv", ["worker", str(model), str(source), str(output), *device_args]
     )
 
     run_worker()
 
     runtime.InferenceSession.assert_called_once_with(
-        "model.onnx",
+        str(model),
         sess_options=runtime.SessionOptions.return_value,
         providers=["CPUExecutionProvider"],
     )

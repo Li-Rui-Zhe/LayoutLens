@@ -299,6 +299,7 @@ def validate(model, validation, fitted):
                     forward[0] * 1.5 + bias[:, None, None],
                     flipped[0, :, :, ::-1] * 1.5 + bias[:, None, None],
                     reference,
+                    tensor=tensor,
                 )
             )
         baseline = metrics(confusion(truth, reference))["mean_iou"]

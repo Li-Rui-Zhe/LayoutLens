@@ -10,10 +10,15 @@
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install .
+```
+
+Windows PowerShell 使用 `.venv\Scripts\Activate.ps1` 激活环境。模型权重需单独准备。已有兼容 ONNX 时，直接使用文件的实际路径。首次使用可按下方[获取基础模型](#获取基础模型)导出 `models/structure.onnx`，再将 `plan.png` 换成自己的户型图运行。
+
+```sh
 python -m layoutlens.inference models/structure.onnx plan.png outputs/mask.png
 ```
 
-Windows PowerShell 使用 `.venv\Scripts\Activate.ps1` 激活环境。将 `plan.png` 换成自己的户型图。使用已有的兼容 ONNX 时，将它放在 `models/structure.onnx`。
+单输出基础模型直接分割户型图。双输出的 `LayoutLens.onnx` 还会复核镜像结果、保护门窗位置、按同图符号补窗。两者都使用 CPU。
 
 | 掩膜索引 | 含义 | 显示颜色 |
 |---|---|---|
@@ -81,7 +86,30 @@ python -m layoutlens.inference runs/first/LayoutLens.onnx plan.png outputs/refin
 
 单图平均 IoU 有 892 张提升、2 张持平、199 张下降。原始模型可能接触过同源样本。用其中门窗标注超过 40 个的 26 张图重新执行完整 CPU 推理，两版各有 1 张门窗全对。根据其中一张误报图加入了补门时核对两端墙体的规则，因此这组数据用于回归检查。
 
-另取 ResPlan-FP 测试集第 289 至 352 张低分辨率图做独立检查。两版均命中 415 / 493 扇门、202 / 470 扇窗，64 张图中门窗全对的为 0 张。低分辨率图仍容易漏窗。
+### 低分辨率户型图补窗
+
+对双输出模型，程序在门窗位置复核后检查原图中的水平或垂直双线。两端要有实墙，同图还须有厚度相近的已识别窗。若候选区域与门重叠，至少要有两处参照，且门须独立、覆盖候选区域的一半以上。补回的窗不会用作新的参照。斜窗、单线窗和缺少参照的图仍可能漏检。
+
+以下对比使用同一份 LayoutLens 权重，SHA-256 为 `5d7a80943f1d63af53c0c637b73d64624c36a885f535890da20d0c09f512d22b`。用 ResPlan-FP 的 224 条记录调参，另取 `test.jsonl` 第 377 至 632 行的 256 张 256 × 256 图验收。按图片文件摘要检查，两组之间没有重复。前 128 张使用 CPU 推理缓存回放，后 128 张通过下方命令直接评测。
+
+| 指标 | 补窗前 | 补窗后 |
+|---|---:|---:|
+| 窗命中 / 1,768 | 859 | 968 |
+| 窗召回率 | 48.59% | 54.75% |
+| 窗误报 | 372 | 372 |
+| 门命中 / 1,868 | 1,562 | 1,562 |
+| 门误报 | 508 | 501 |
+| 整图门窗全对 / 256 | 2 | 2 |
+
+88 张图的门窗命中或误报有改善。逐图、逐类比较，未发现命中减少或误报增加。另在上述 1,093 张 CubiCasa5K 图纸上检查补窗规则，未触发修改。这里统计的是门窗中心匹配，未评估后续三维建模效果。
+
+安装 `.[train]` 依赖后，把 ResPlan-FP 的 `test.jsonl` 和 `images_test.tar` 放在同一目录。用实际双输出模型路径运行下列命令，可复测整个验收区间。
+
+```sh
+python -m layoutlens.check_windows runs/first/LayoutLens.onnx data/resplan-fp --start 377 --count 256
+```
+
+检查器对同一张图复用一次双视角推理，按图片摘要去重。若任一张图中门或窗命中减少或误报增加，报告会在 `regressions` 中列出图纸 ID，命令以状态码 1 退出。
 
 ## 开发与来源
 

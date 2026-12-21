@@ -4,6 +4,7 @@
 import argparse
 import json
 from collections import deque
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -238,7 +239,7 @@ def refine_opening_interiors(reference, merged, repaired, baseline):
         target[patch & (target < 2)] = label
 
 
-def refined_mask(original, mirrored, reference):
+def _guard_openings(original, mirrored, reference):
     """Keep each existing opening. New doors require both views at the same place."""
     merged = segmentation_mask(0.7 * original + 0.3 * mirrored)
     refined = merged.copy()
@@ -286,6 +287,92 @@ def valid_refinement(reference, refined, baseline, supported):
     return True
 
 
+def _window_spans(ink):
+    """Find two thin, detached strokes between solid wall ends."""
+    for vertical, view in enumerate((ink, ink.T)):
+        # Group consecutive runs with the same endpoints into one stroke.
+        edges = np.diff(np.pad(view.view(np.int8), ((0, 0), (1, 1))), axis=1)
+        rows, starts = np.nonzero(edges == 1)
+        ends = np.nonzero(edges == -1)[1]
+        strokes = {}
+        for i in np.flatnonzero(ends - starts >= 12):
+            y = int(rows[i])
+            strips = strokes.setdefault((int(starts[i]), int(ends[i])), [])
+            if strips and strips[-1][1] == y:
+                strips[-1][1] = y + 1
+            else:
+                strips.append([y, y + 1])
+
+        for (left, right), strips in strokes.items():
+            for (top, first), (second, bottom) in pairwise(strips):
+                depth = bottom - top
+                if not 4 <= depth <= 24 or right - left < 1.5 * depth:
+                    continue
+                if abs((first - top) - (bottom - second)) > 1:
+                    continue
+                if 2 * (second - first) < depth or view[first:second, left:right].any():
+                    continue
+                # A blank jamb gap followed by a solid cross section on each
+                # side rules out text, continuous double walls and door arcs.
+                before = view[top:bottom, max(0, left - depth) : left]
+                after = view[top:bottom, right : right + depth]
+                if not before.size or not after.size:
+                    continue
+                if before[:, -1].any() or after[:, 0].any():
+                    continue
+                if min(before.sum(axis=0).max(), after.sum(axis=0).max()) < 0.7 * depth:
+                    continue
+                if vertical:
+                    yield depth, (top, left, bottom, right)
+                else:
+                    yield depth, (left, top, right, bottom)
+
+
+def recover_windows(mask, tensor):
+    """Use windows already found on this drawing as examples of its symbols."""
+    # Work at model resolution. The normalized RGB threshold is about 144/255.
+    red, green, blue = tensor[0]
+    ink = red + green + blue < 1.5
+    anchors = []
+    candidates = []
+    for depth, box in _window_spans(ink):
+        left, top, right, bottom = box
+        region = mask[top:bottom, left:right]
+        if np.mean(region == 2) >= 0.6:
+            anchors.append(depth)
+        else:
+            candidates.append((depth, box))
+
+    if not anchors or not candidates:
+        return mask
+    result = mask.copy()
+    for depth, (left, top, right, bottom) in candidates:
+        support = sum(abs(d - depth) <= 2 for d in anchors)
+        if not support:
+            continue
+        patch = result[max(0, top - 2) : bottom + 2, max(0, left - 2) : right + 2]
+        if np.any(patch == 2):
+            continue  # Never join or shift existing windows.
+        door = patch == 3
+        if door.any():
+            # A conflicting door needs two examples and must be isolated
+            # inside the symbol. Never cut a neighbouring opening in half.
+            if support < 2 or door[[0, -1], :].any() or door[:, [0, -1]].any():
+                continue
+            if np.mean(result[top:bottom, left:right] == 3) < 0.5:
+                continue
+            if len(opening_components(patch)) != 1:
+                continue
+            patch[door] = 0
+        result[top:bottom, left:right] = 2
+    return result
+
+
+def refined_mask(original, mirrored, reference, *, tensor=None):
+    guarded = _guard_openings(original, mirrored, reference)
+    return recover_windows(guarded, tensor) if tensor is not None else guarded
+
+
 def checked_logits(result, height, width):
     if (
         result.shape != (1, len(CLASSES), height, width)
@@ -301,7 +388,7 @@ def predict(ort, model, image):
     return predict_tensor(session, image_tensor(image, width, height))
 
 
-def predict_tensor(session, tensor):
+def predict_tensor(session, tensor, *, recover=True):
     """Reuse an existing CPU session when scoring multiple plans."""
     input_info = session.get_inputs()[0]
     height, width = input_info.shape[2:]
@@ -315,7 +402,12 @@ def predict_tensor(session, tensor):
         [session.get_outputs()[0].name], {input_info.name: tensor[:, :, :, ::-1]}
     )
     mirrored = checked_logits(flipped[0], height, width)[:, :, ::-1]
-    return refined_mask(original, mirrored, segmentation_mask(reference))
+    return refined_mask(
+        original,
+        mirrored,
+        segmentation_mask(reference),
+        tensor=tensor if recover else None,
+    )
 
 
 def main():
@@ -329,9 +421,15 @@ def main():
         "--device", choices=["auto", "cpu"], help="兼容旧命令，识别始终使用 CPU"
     )
     args = parser.parse_args()
+    if not Path(args.model).is_file():
+        parser.error(
+            f"找不到模型 {args.model}，请指定已有的 ONNX 文件或按 README 导出基础模型"
+        )
+    if not Path(args.source).is_file():
+        parser.error(f"找不到户型图 {args.source}，请指定已有的图片文件")
     output = Path(args.output)
     if output.resolve() in {Path(args.source).resolve(), Path(args.model).resolve()}:
-        parser.error("Choose a separate PNG output path")
+        parser.error("请为 PNG 掩膜指定独立的输出路径")
     classes = predict(ort, args.model, read_image(args.source))
     output.parent.mkdir(parents=True, exist_ok=True)
     mask = Image.fromarray(classes).convert("P")
