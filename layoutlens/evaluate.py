@@ -40,7 +40,9 @@ def evaluate(model, dataset):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("model", type=Path)
+    parser.add_argument(
+        "model", type=Path, help="Path to structure.onnx or LayoutLens.onnx"
+    )
     parser.add_argument(
         "dataset", type=Path, help="Root with images/test and labels/test"
     )

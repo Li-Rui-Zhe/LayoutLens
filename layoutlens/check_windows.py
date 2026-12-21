@@ -26,7 +26,9 @@ def check_windows(model, dataset, start, count):
     session = cpu_session(ort, str(model))
     outputs = session.get_outputs()
     if len(outputs) != 2 or outputs[1].name != REFERENCE_OUTPUT:
-        raise ValueError("补窗检查需要双输出的 LayoutLens 模型")
+        raise ValueError(
+            "Window recovery checks require a dual-output LayoutLens model"
+        )
     height, width = session.get_inputs()[0].shape[2:]
     seen = set()
     before, after, regressions = [], [], []
@@ -39,7 +41,9 @@ def check_windows(model, dataset, start, count):
             row = json.loads(line)
             member = archive.getmember(row["image"])
             if not member.isfile():
-                raise ValueError(f"图片条目无效 {member.name}")
+                raise ValueError(
+                    f"Expected an image file in the archive: {member.name}"
+                )
             with archive.extractfile(member) as source:
                 data = source.read()
             digest = hashlib.sha256(data).digest()
@@ -70,7 +74,7 @@ def check_windows(model, dataset, start, count):
                 improved += 1
 
     if not seen:
-        raise ValueError("所选范围内没有可评测的图纸")
+        raise ValueError("No floor plans found in the selected row range")
     return {
         "images": len(seen),
         "improved": improved,
@@ -82,17 +86,24 @@ def check_windows(model, dataset, start, count):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("model", type=Path)
     parser.add_argument(
-        "dataset", type=Path, help="包含 test.jsonl 和 images_test.tar 的目录"
+        "model", type=Path, help="Path to a dual-output LayoutLens model"
     )
-    parser.add_argument("--start", type=int, default=1, help="起始行号，从 1 开始")
     parser.add_argument(
-        "--count", type=int, required=True, help="读取的行数，评测前去重"
+        "dataset", type=Path, help="Directory containing test.jsonl and images_test.tar"
+    )
+    parser.add_argument(
+        "--start", type=int, default=1, help="First row to read (1-based, default 1)"
+    )
+    parser.add_argument(
+        "--count",
+        type=int,
+        required=True,
+        help="Number of rows to read before deduplication",
     )
     args = parser.parse_args()
     if args.start < 1 or args.count < 1:
-        parser.error("起始行号和行数必须为正数")
+        parser.error("--start and --count must both be positive integers")
     report = check_windows(args.model, args.dataset, args.start, args.count)
     print(json.dumps(report, indent=2))
     if report["regressions"]:

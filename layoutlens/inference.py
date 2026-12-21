@@ -50,16 +50,20 @@ def cpu_session(ort, model):
     session = ort.InferenceSession(model, sess_options=options, providers=[CPU])
     session.disable_fallback()
     if session.get_providers() != [CPU]:
-        raise RuntimeError("本地户型识别需要 CPU 推理后端")
+        raise RuntimeError(
+            "LayoutLens requires the ONNX Runtime CPU execution provider"
+        )
     inputs = session.get_inputs()
     if len(inputs) != 1 or inputs[0].type != "tensor(float)":
-        raise ValueError("模型需要一个 float32 RGB 输入")
+        raise ValueError("The model must accept one float32 RGB input")
     shape = inputs[0].shape
     if len(shape) != 4 or shape[:2] != [1, 3]:
-        raise ValueError("模型需要固定尺寸的 1×3×H×W 输入")
+        raise ValueError("Expected an input tensor with shape [1, 3, H, W]")
     height, width = shape[2:]
     if not all(isinstance(n, int) and 128 <= n <= 1024 for n in (height, width)):
-        raise ValueError("模型输入尺寸应介于 128 和 1024 之间")
+        raise ValueError(
+            "Input height and width must be fixed at 128 to 1024 pixels each"
+        )
     return session
 
 
@@ -378,7 +382,9 @@ def checked_logits(result, height, width):
         result.shape != (1, len(CLASSES), height, width)
         or not np.isfinite(result).all()
     ):
-        raise ValueError("模型需要输出与输入对齐的墙、窗、门分割 logits")
+        raise ValueError(
+            f"Expected finite segmentation logits with shape [1, 4, {height}, {width}]"
+        )
     return result[0]
 
 
@@ -414,22 +420,25 @@ def main():
     import onnxruntime as ort
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("model")
-    parser.add_argument("source")
-    parser.add_argument("output")
+    parser.add_argument("model", help="Path to structure.onnx or LayoutLens.onnx")
+    parser.add_argument("source", help="Floor plan image to segment")
+    parser.add_argument("output", help="Destination for the transparent PNG mask")
     parser.add_argument(
-        "--device", choices=["auto", "cpu"], help="兼容旧命令，识别始终使用 CPU"
+        "--device",
+        choices=["auto", "cpu"],
+        help="Legacy option. Both choices use the CPU.",
     )
     args = parser.parse_args()
     if not Path(args.model).is_file():
         parser.error(
-            f"找不到模型 {args.model}，请指定已有的 ONNX 文件或按 README 导出基础模型"
+            f"Model not found: {args.model}. Supply an ONNX file or follow the "
+            "base model export instructions in the README."
         )
     if not Path(args.source).is_file():
-        parser.error(f"找不到户型图 {args.source}，请指定已有的图片文件")
+        parser.error(f"Floor plan image not found: {args.source}")
     output = Path(args.output)
     if output.resolve() in {Path(args.source).resolve(), Path(args.model).resolve()}:
-        parser.error("请为 PNG 掩膜指定独立的输出路径")
+        parser.error("Choose a PNG output path distinct from the model and input image")
     classes = predict(ort, args.model, read_image(args.source))
     output.parent.mkdir(parents=True, exist_ok=True)
     mask = Image.fromarray(classes).convert("P")

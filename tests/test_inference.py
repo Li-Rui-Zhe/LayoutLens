@@ -357,11 +357,14 @@ def test_worker_explains_missing_files(tmp_path, monkeypatch, capsys):
     )
     with pytest.raises(SystemExit, match="2"):
         run_worker()
-    assert "找不到模型" in capsys.readouterr().err
+    assert f"Model not found: {model}" in capsys.readouterr().err
     model.touch()
     with pytest.raises(SystemExit, match="2"):
         run_worker()
-    assert "找不到户型图" in capsys.readouterr().err
+    assert (
+        f"Floor plan image not found: {tmp_path / 'plan.png'}"
+        in capsys.readouterr().err
+    )
 
 
 @pytest.mark.parametrize("device_args", [[], ["--device", "auto"], ["--device", "cpu"]])

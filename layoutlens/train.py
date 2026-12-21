@@ -382,7 +382,7 @@ def export_candidate(model, fitted, chosen, destination):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("model", type=Path)
+    parser.add_argument("model", type=Path, help="Single-output M2-DA ONNX model")
     parser.add_argument(
         "dataset",
         type=Path,

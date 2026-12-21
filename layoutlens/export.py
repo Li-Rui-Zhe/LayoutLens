@@ -1,5 +1,5 @@
 # Adapted from LayoutSculpt for standalone use in LayoutLens.
-"""Export an OpenBIM FloorPlan AI M2-DA checkpoint to the optional ONNX runtime."""
+"""Export an OpenBIM-FloorPlan-AI M2-DA checkpoint to ONNX for CPU inference."""
 
 import argparse
 from pathlib import Path
@@ -8,8 +8,10 @@ from tempfile import TemporaryDirectory
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("checkpoint", type=Path)
-    parser.add_argument("output", type=Path)
+    parser.add_argument("checkpoint", type=Path, help="Path to M2_DA_FT_v2_best.pt")
+    parser.add_argument(
+        "output", type=Path, help="Destination for the exported ONNX model"
+    )
     args = parser.parse_args()
 
     if args.output.resolve() == args.checkpoint.resolve():

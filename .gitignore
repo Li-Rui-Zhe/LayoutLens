@@ -1,28 +1,64 @@
+# Python environments and generated package files
+.venv/
+.venv-*/
+venv/
 __pycache__/
 *.py[cod]
 *.egg-info/
-.venv/
-.venv-*/
-.pytest_cache/
-.ruff_cache/
-.coverage
+.eggs/
 build/
 dist/
-.DS_Store
-.idea/
-.vscode/
+*.whl
+
+# Tests, linters and coverage
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.tox/
+.nox/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.ipynb_checkpoints/
+
+# Local configuration and credentials
 .env
 .env.*
+!.env.example
+!.env.sample
 *.pem
 *.key
+*.p12
+*.pfx
+
+# Editors and operating systems
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Datasets, prediction masks and experiment outputs
 data/
+datasets/
 models/
 runs/
 outputs/
+checkpoints/
+artifacts/
+wandb/
+*.log
+*.tfevents.*
+
+# Weights, ONNX external tensors and array caches
 *.pt
 *.pth
+*.ckpt
 *.onnx
-*.onnx.data
+*.onnx.data*
+*.onnx_data
+*.ort
 *.safetensors
 *.npy
 *.npz
