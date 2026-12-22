@@ -12,13 +12,13 @@ LayoutLens 在这张[合成的两居室户型图](examples/plan.png)上识别出
 
 ## 快速开始
 
-推理只需一个模型文件。**[下载 LayoutLens.onnx](https://github.com/Li-Rui-Zhe/LayoutLens/releases/download/v0.1.0/LayoutLens.onnx)**（[v0.1.0](https://github.com/Li-Rui-Zhe/LayoutLens/releases/tag/v0.1.0)，93.2 MiB），在仓库根目录创建 `models/` 文件夹，将文件放入其中。
+推理只需一个模型文件。**[下载 LayoutLens.onnx](https://github.com/Li-Rui-Zhe/LayoutLens/releases/download/v0.2.0/LayoutLens.onnx)**（[v0.2.0](https://github.com/Li-Rui-Zhe/LayoutLens/releases/tag/v0.2.0)，93.2 MiB），在仓库根目录创建 `models/` 文件夹，将文件放入其中。
 
 <details>
-<summary>校验 LayoutLens.onnx (v0.1.0) 的 SHA-256</summary>
+<summary>校验 LayoutLens.onnx (v0.2.0) 的 SHA-256</summary>
 
 ```text
-5d7a80943f1d63af53c0c637b73d64624c36a885f535890da20d0c09f512d22b
+377f3bbbb1006da8682826688d0b569e9f1fbcaab422a961282faf4c54486884
 ```
 
 </details>
@@ -52,7 +52,7 @@ python -m pip install --group cuda
 </details>
 
 <details>
-<summary>可选：转换为单输出 ONNX</summary>
+<summary>可选：转换 v0.1.0 旧模型</summary>
 
 v0.1.0 下载文件可以直接使用。要从文件中移除原始分割层，执行以下命令，再将示例模型路径换成 `models/LayoutLens-single.onnx`。
 
@@ -258,7 +258,7 @@ python -m layoutlens.inference runs/first/LayoutLens.onnx examples/plan.png outp
 
 ResPlan-FP 评测使用 `test.jsonl` 第 377 至 632 行（从 1 开始计数）。按图片文件摘要检查，与调参集没有重复。下方命令使用 Core ML，其他平台可改用 `--device cpu`，不同设备的结果可能略有差异。
 
-评测用的单输出模型从[快速开始](#快速开始)中的 v0.1.0 文件提取。
+评测使用[快速开始](#快速开始)中的 v0.2.0 模型，其微调层取自 v0.1.0。
 
 安装 `.[train]` 依赖后，把 ResPlan-FP 的 `test.jsonl` 和 `images_test.tar` 一起放入 `data/resplan-fp/`。使用实际的 `LayoutLens.onnx` 路径运行下方命令，可复测整个区间。结果会随权重变化。
 

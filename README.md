@@ -12,13 +12,13 @@ LayoutLens found all **4 doors and 8 windows** on this [synthetic two-bedroom pl
 
 ## Quick start
 
-Inference needs one model file. **[Download LayoutLens.onnx](https://github.com/Li-Rui-Zhe/LayoutLens/releases/download/v0.1.0/LayoutLens.onnx)** ([v0.1.0](https://github.com/Li-Rui-Zhe/LayoutLens/releases/tag/v0.1.0), 93.2 MiB) and save it in a `models/` directory at the repository root.
+Inference needs one model file. **[Download LayoutLens.onnx](https://github.com/Li-Rui-Zhe/LayoutLens/releases/download/v0.2.0/LayoutLens.onnx)** ([v0.2.0](https://github.com/Li-Rui-Zhe/LayoutLens/releases/tag/v0.2.0), 93.2 MiB) and save it in a `models/` directory at the repository root.
 
 <details>
-<summary>SHA-256 for LayoutLens.onnx (v0.1.0)</summary>
+<summary>SHA-256 for LayoutLens.onnx (v0.2.0)</summary>
 
 ```text
-5d7a80943f1d63af53c0c637b73d64624c36a885f535890da20d0c09f512d22b
+377f3bbbb1006da8682826688d0b569e9f1fbcaab422a961282faf4c54486884
 ```
 
 </details>
@@ -52,7 +52,7 @@ The group installs `onnxruntime-gpu` with CUDA and cuDNN libraries. Keep one ONN
 </details>
 
 <details>
-<summary>Optional conversion to single-output ONNX</summary>
+<summary>Optional conversion for v0.1.0 users</summary>
 
 The v0.1.0 download works directly. To remove the unused original head from the file, run the following commands and use `models/LayoutLens-single.onnx` in the examples.
 
@@ -258,7 +258,7 @@ Validation and evaluation match door and window centers one-to-one within each c
 
 The ResPlan-FP run used rows 377–632 of `test.jsonl` (one-based). We checked image hashes for overlap with the tuning set. The command below uses Core ML. Use `--device cpu` on other platforms. Scores may vary by device.
 
-We extracted the fitted head from the v0.1.0 download in the [quick start](#quick-start).
+The [v0.2.0 model](#quick-start) uses the fitted head extracted from v0.1.0.
 
 Install the `train` extra and place `test.jsonl` and `images_test.tar` together under `data/resplan-fp/`. Use the path to your `LayoutLens.onnx` to rerun the interval. Results depend on the weights.
 
