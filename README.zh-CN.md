@@ -121,6 +121,6 @@ for path in Path("examples").glob("plan*.png"):
 ## 来源与许可
 
 - 代码从 [LayoutSculpt](https://github.com/Li-Rui-Zhe/LayoutSculpt) 的户型分割模块整理而来，沿用 [Apache License 2.0](LICENSE)。
-- **模型权重**。v0.1.0 的 `LayoutLens.onnx` 基于 Chunling1 发布的 [M2-DA 检查点](https://github.com/Chunling1/OpenBIM-FloorPlan-AI/releases/tag/v1.0.0)，微调了最后一个卷积层，保留原始分割层用于门窗复核。v0.2.0 仅保留微调后的分割层。上游将 [MIT 许可](LICENSE-OpenBIM)用于项目源码。权重来源见[上游模型卡](https://github.com/Chunling1/OpenBIM-FloorPlan-AI/blob/main/MODEL_CARD.md)。
+- **模型权重**。v0.1.0 的 `LayoutLens.onnx` 基于 Chunling1 发布的 [OpenBIM-FloorPlan-AI v1.0.0 · M2-DA](https://github.com/Chunling1/OpenBIM-FloorPlan-AI/releases/tag/v1.0.0)，微调了最后一个卷积层，保留原始分割层用于门窗复核。v0.2.0 仅保留微调后的分割层。上游将 [MIT 许可](LICENSE-OpenBIM)用于项目源码。
 - **微调与评测数据**。v0.1.0 使用 318 张图微调、48 张图验证。原始数据来自 Ahti Kalervo 等人的 [CubiCasa5K](https://doi.org/10.5281/zenodo.2613548)（[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)）。图片和多边形标注取自 v1nz 的 [YOLO 版本](https://huggingface.co/datasets/v1nz/cubicasa5k-yolo/tree/ecb65e025d2aa2691c81aa4cd31364b422bce74b)（[CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)）。
 - **补窗示例与评测**。补窗对比图展示了 [ResPlan-FP](https://huggingface.co/datasets/Tristan12138/resplan-fp) 样本 `resplan/16653` 的预测掩膜，经过裁剪、着色和标注。He Zhang 基于 Mohamed Abouagour 和 Eleftherios Garyfallidis 的 [ResPlan](https://arxiv.org/abs/2508.14006) 制作了 ResPlan-FP，两份数据集均采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。
