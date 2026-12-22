@@ -104,19 +104,16 @@ LayoutLens blends predictions from the same model on the original drawing (70%) 
 
 ## Benchmarks
 
-On 1,093 CubiCasa5K plans, we compared cached CPU predictions using the same fine-tuned weights.
+Across 1,093 CubiCasa5K floor plans, LayoutLens v0.2.0 found **94.4% of labeled doors** and **86.4% of labeled windows**.
 
-| Metric | Dual-head checks | Single output |
-|---|---:|---:|
-| Mean IoU | 79.70% | 80.08% |
-| Matched doors / 9,776 | 9,196 | 9,225 |
-| False door detections | 355 | 329 |
-| Matched windows / 7,427 | 6,398 | 6,419 |
-| False window detections | 575 | 529 |
+| Type | Labeled | Correctly detected | Missed | False positives |
+|---|---:|---:|---:|---:|
+| Doors | 9,776 | 9,225 | 551 | 329 |
+| Windows | 7,427 | 6,419 | 1,008 | 529 |
 
-For door and window hits and false positives, 132 plans improved, 94 worsened, 18 had mixed results and 849 tied. This is a regression set. Related plans may have appeared in pretraining.
+False positives are detections with no matching label.
 
-On 256 ResPlan-FP plans, window recovery increased recall from **50.34% to 56.45%** with 342 false positives in both runs. [Evaluation details](TRAINING.md#evaluation)
+Related plans may have appeared in pretraining. [Evaluation method, version comparison and window recovery results](TRAINING.md#evaluation)
 
 ## Credits and licenses
 

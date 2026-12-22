@@ -61,6 +61,24 @@ Among passing models, training prefers the fewest drawings with lower mean IoU, 
 
 Validation and evaluation match door and window centers one-to-one within each class. The distance tolerance is 1.5% of the drawing’s longer side. In `plan_openings`, `exact` counts drawings with every opening matched and zero false positives. `exact_rate` is the fraction from 0 to 1. A drawing can appear in both `with_misses` and `with_extras`.
 
+### CubiCasa5K
+
+We replayed cached CPU predictions for 1,093 floor plans. Both versions used the same fine-tuned weights. v0.1.0 also used the original segmentation head to check doors and windows. Mean IoU averages the intersection over union for walls, windows and doors.
+
+| Metric | v0.1.0 (dual-head checks) | v0.2.0 (single output) |
+|---|---:|---:|
+| Mean IoU | 79.70% | 80.08% |
+| Matched doors / 9,776 | 9,196 | 9,225 |
+| False door detections | 355 | 329 |
+| Matched windows / 7,427 | 6,398 | 6,419 |
+| False window detections | 575 | 529 |
+
+For door and window hits and false positives, 132 plans improved, 94 worsened, 18 had mixed results and 849 tied. This is a regression set. Related plans may have appeared in pretraining.
+
+### ResPlan-FP
+
+On 256 ResPlan-FP plans, window recovery increased recall from **50.34% to 56.45%** with 342 false positives in both runs.
+
 The ResPlan-FP run used rows 377–632 of `test.jsonl` (one-based). We checked image hashes for overlap with the tuning set. The command below uses Core ML. Use `--device cpu` on other platforms. Scores may vary by device.
 
 The [v0.2.0 model](README.md#quick-start) uses the fitted head extracted from v0.1.0.
