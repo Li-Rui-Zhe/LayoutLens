@@ -376,8 +376,8 @@ def main():
     args = parser.parse_args()
     if not Path(args.model).is_file():
         parser.error(
-            f"Model not found: {args.model}. Supply an ONNX file or follow the "
-            "base model export instructions in the README."
+            f"Model not found: {args.model}. Download LayoutLens.onnx using the "
+            "quick start in README.md or export the base model using TRAINING.md."
         )
     if not Path(args.source).is_file():
         parser.error(f"Floor plan image not found: {args.source}")

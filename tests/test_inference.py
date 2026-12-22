@@ -235,7 +235,9 @@ def test_worker_explains_missing_files(tmp_path, monkeypatch, capsys):
     )
     with pytest.raises(SystemExit, match="2"):
         run_worker()
-    assert f"Model not found: {model}" in capsys.readouterr().err
+    error = capsys.readouterr().err
+    assert f"Model not found: {model}" in error
+    assert "README.md" in error and "TRAINING.md" in error
     model.touch()
     with pytest.raises(SystemExit, match="2"):
         run_worker()
