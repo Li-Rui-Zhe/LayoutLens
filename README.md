@@ -6,15 +6,26 @@
 
 ![A two-bedroom floor plan beside its CPU prediction. Walls are green, windows are blue, and doors are purple.](examples/comparison.png)
 
-On this [synthetic two-bedroom plan](examples/plan.png), the base M2-DA model found all 4 doors and 8 windows. The preview restores the mask to the original proportions.
+LayoutLens found all **4 doors and 8 windows** on this [synthetic two-bedroom plan](examples/plan.png). The preview shows the mask at the original drawing size.
 
-[Quick start](#quick-start) · [Mask format](#mask-format) · [Model comparison](#what-layoutlens-adds) · [Fine-tuning](#fine-tuning) · [Benchmarks](#benchmarks)
+[Quick start](#quick-start) · [Mask format](#mask-format) · [Door and window refinement](#door-and-window-refinement) · [Fine-tuning](#fine-tuning) · [Benchmarks](#benchmarks)
 
 ## Quick start
 
-Use Python 3.11 or later. Run the commands from the repository root. You’ll need a compatible ONNX model or the upstream checkpoint in step 2.
+Inference needs one model file. **[Download LayoutLens.onnx](https://github.com/Li-Rui-Zhe/LayoutLens/releases/download/v0.1.0/LayoutLens.onnx)** ([v0.1.0](https://github.com/Li-Rui-Zhe/LayoutLens/releases/tag/v0.1.0), 93.2 MiB) and save it in a `models/` directory at the repository root.
+
+<details>
+<summary>SHA-256 for LayoutLens.onnx</summary>
+
+```text
+5d7a80943f1d63af53c0c637b73d64624c36a885f535890da20d0c09f512d22b
+```
+
+</details>
 
 ### 1. Install
+
+Use Python 3.11 or later. Run the commands from the repository root.
 
 ```sh
 python -m venv .venv
@@ -24,39 +35,17 @@ python -m pip install .
 
 On Windows PowerShell, use `.\.venv\Scripts\Activate.ps1` for the activation step.
 
-### 2. Choose a model
-
-**Already have an ONNX model?** Use the path to your compatible `structure.onnx` or `LayoutLens.onnx` in [step 3](#3-run-the-example). Inference only needs the base installation.
-
-**Starting from the upstream checkpoint?** Save [M2_DA_FT_v2_best.pt](https://github.com/Chunling1/OpenBIM-FloorPlan-AI/releases/download/v1.0.0/M2_DA_FT_v2_best.pt) from [OpenBIM-FloorPlan-AI v1.0.0](https://github.com/Chunling1/OpenBIM-FloorPlan-AI/releases/tag/v1.0.0) in `models/`. Create the directory if needed, then export once.
+### 2. Run the example
 
 ```sh
-python -m pip install ".[export]"
-python -m layoutlens.export models/M2_DA_FT_v2_best.pt models/structure.onnx
-```
-
-Export requires compatible PyTorch and torchvision builds. If pip cannot find a matching build on your machine, run both export commands on a supported machine and copy `structure.onnx` back to `models/`.
-
-<details>
-<summary>Checkpoint SHA-256</summary>
-
-```text
-cd7f41460ca1d3cc99bca9c61db8ac83d0381ddec385d55257e3ccb99967ffd7
-```
-
-</details>
-
-### 3. Run the example
-
-```sh
-python -m layoutlens.inference models/structure.onnx examples/plan.png outputs/mask.png
+python -m layoutlens.inference models/LayoutLens.onnx examples/plan.png outputs/mask.png
 ```
 
 Open `outputs/mask.png` to see the prediction. The command creates the output directory and prints `{"provider": "CPUExecutionProvider"}` on success. To use your own drawing, replace `examples/plan.png` with its path.
 
 ## Mask format
 
-The PNG stores a class index per pixel. M2-DA produces a 512 × 512 mask. For other compatible models, the mask matches the model’s input dimensions.
+The example produces a 512 × 512 indexed PNG with one class label per pixel. The mask dimensions match the model’s input dimensions.
 
 | PNG index | Class | Display color |
 |---:|---|---|
@@ -77,18 +66,29 @@ Image.alpha_composite(plan, mask.convert("RGBA")).save("outputs/overlay.png")
 
 **Doorless passages** require a separate geometric check. A transparent pixel can also mean that the model lacked confidence. Check wall continuity and the width of the gap before treating it as a route.
 
-## What LayoutLens adds
+## Door and window refinement
 
-| Model | Inference behavior |
-|---|---|
-| `structure.onnx` | Runs the original M2-DA segmentation once on CPU. |
-| `LayoutLens.onnx` | Combines the original and mirrored views at a 70/30 ratio. Checks detected openings against the original segmentation head and looks for missed windows. |
-
-The dual-output model keeps the original head as `layoutsculpt_reference_logits`. The [inference code](layoutlens/inference.py) uses it to check for shifted, merged, missing, and fragmented openings. Reading the first ONNX output alone skips these checks.
+LayoutLens runs the same model on the drawing and its horizontal mirror image. It flips the second prediction back and blends the two predictions with weights of 70% and 30%, respectively. It checks doors and windows against the model’s original segmentation head, then looks for missed windows using symbols from the same drawing.
 
 ![The same region before and after window recovery. A blue window replaces the green wall segment in the orange box.](examples/window-recovery.png)
 
-**A missed window on a 256 × 256 plan.** The orange box marks a pair of lines that the model initially classified as a wall. LayoutLens matched the symbol to other windows on the same plan. Across the [256-plan evaluation](#low-resolution-windows-on-resplan-fp), recovery raised window recall from **48.59% to 54.75%** with 372 false positives in both runs.
+The orange box marks a pair of lines initially classified as a wall. The image on the right shows the recovered window. Across [256 low-resolution plans](#low-resolution-windows-on-resplan-fp), recovery raised window recall from **48.59% to 54.75%** with 372 false positives in both runs.
+
+<details>
+<summary>Using refinement in your application</summary>
+
+In Python, call [`layoutlens.inference.predict`](layoutlens/inference.py) to get the refined class mask.
+
+```python
+import onnxruntime as ort
+from layoutlens.inference import predict, read_image
+
+mask = predict(ort, "models/LayoutLens.onnx", read_image("examples/plan.png"))
+```
+
+`LayoutLens.onnx` returns predictions from both the fine-tuned and original segmentation heads. The inference code uses the second output, `layoutsculpt_reference_logits`, to check for shifted, merged, missing, and fragmented openings. Reading only the first ONNX output skips mirror blending, opening checks, and window recovery.
+
+</details>
 
 <details>
 <summary>Reproduce the highlighted case</summary>
@@ -98,14 +98,41 @@ Both crops use the same dual-output weights on ResPlan-FP `resplan/16653` (row 3
 With the [evaluation data and model](#low-resolution-windows-on-resplan-fp) in place, run the checker to compare counts.
 
 ```sh
-python -m layoutlens.check_windows runs/first/LayoutLens.onnx data/resplan-fp --start 378 --count 1
+python -m layoutlens.check_windows models/LayoutLens.onnx data/resplan-fp --start 378 --count 1
 ```
 
 </details>
 
 ## Fine-tuning
 
-Start with the single-output M2-DA model. Put every version of the same floor plan in one split. Each PNG needs a matching text file with the same stem.
+### Try the example with the upstream checkpoint
+
+Create a `models/` directory and save [M2_DA_FT_v2_best.pt](https://github.com/Chunling1/OpenBIM-FloorPlan-AI/releases/download/v1.0.0/M2_DA_FT_v2_best.pt) from [OpenBIM-FloorPlan-AI v1.0.0](https://github.com/Chunling1/OpenBIM-FloorPlan-AI/releases/tag/v1.0.0) there. These commands export the original M2-DA model as `structure.onnx` and run it on the sample plan.
+
+```sh
+python -m pip install ".[export]"
+python -m layoutlens.export models/M2_DA_FT_v2_best.pt models/structure.onnx
+python -m layoutlens.inference models/structure.onnx examples/plan.png outputs/mask.png
+```
+
+The base model runs a single segmentation pass. Open `outputs/mask.png` to see the result. To build a `LayoutLens.onnx` with [door and window refinement](#door-and-window-refinement), continue with your own labeled drawings below.
+
+<details>
+<summary>Export requirements and checkpoint verification</summary>
+
+Export requires compatible PyTorch and torchvision builds. If pip cannot find a matching build on your machine, run the first two commands on a supported machine and copy `structure.onnx` back to `models/`.
+
+SHA-256 for `M2_DA_FT_v2_best.pt`
+
+```text
+cd7f41460ca1d3cc99bca9c61db8ac83d0381ddec385d55257e3ccb99967ffd7
+```
+
+</details>
+
+### Prepare labels and train
+
+Put every version of the same floor plan in one split. Each PNG needs a matching text file with the same stem.
 
 ```text
 data/
@@ -123,7 +150,7 @@ python -m layoutlens.evaluate models/structure.onnx data
 
 Use a new output directory for each run. Training freezes the feature extractor and fits 580 parameters in the final convolution. It deduplicates images by file hash and checks for overlap between training and validation.
 
-The run writes `validation.json`. Check `selected.filename` for the exported model. If `selected` is `null`, the run found no model that passed all checks. When the model passes, evaluate it on the same test split and try the sample.
+Check `selected.filename` in `runs/first/validation.json`. A successful run exports `runs/first/LayoutLens.onnx`. You can use this path directly in the [quick start](#quick-start) and evaluation commands. If `selected` is `null`, no candidate passed all checks.
 
 ```sh
 python -m layoutlens.evaluate runs/first/LayoutLens.onnx data
@@ -145,9 +172,9 @@ Among passing models, training prefers the fewest drawings with lower mean IoU, 
 
 ### CubiCasa5K
 
-We replayed cached CPU predictions for 1,093 drawings and reran the opening checks and scoring. Both versions count every opening that meets the size criteria, including those beyond the previous 40-opening limit. Mean IoU averages the three foreground classes equally after pooling pixel counts across all drawings.
+We replayed cached CPU predictions for 1,093 drawings to compare the original M2-DA model with LayoutLens after fine-tuning and opening checks. Both versions count every opening that meets the size criteria, including those beyond the previous 40-opening limit. Mean IoU averages the three foreground classes equally after pooling pixel counts across all drawings.
 
-| Metric | Original M2-DA | Fine-tuned with opening checks |
+| Metric | Original M2-DA | LayoutLens |
 |---|---:|---:|
 | Mean IoU | 78.91% | 79.70% |
 | Matched doors / 9,776 | 9,180 | 9,196 |
@@ -184,16 +211,12 @@ Validation and evaluation match door and window centers one-to-one within each c
 
 The ResPlan-FP evaluation used rows 377–632 of `test.jsonl`, starting at row 1. We checked image hashes for overlap with the tuning set. We replayed CPU predictions for the first 128 drawings and ran the checker directly for the remaining 128.
 
-The evaluated `LayoutLens.onnx` had this SHA-256 digest.
+We evaluated the v0.1.0 model linked in the [quick start](#quick-start), which includes its SHA-256 digest.
 
-```text
-5d7a80943f1d63af53c0c637b73d64624c36a885f535890da20d0c09f512d22b
-```
-
-Install the `train` extra and place `test.jsonl` and `images_test.tar` together under `data/resplan-fp/`. Use your own dual-output model path to rerun the interval. Results depend on the weights.
+Install the `train` extra and place `test.jsonl` and `images_test.tar` together under `data/resplan-fp/`. Use the path to your `LayoutLens.onnx` to rerun the interval. Results depend on the weights.
 
 ```sh
-python -m layoutlens.check_windows runs/first/LayoutLens.onnx data/resplan-fp --start 377 --count 256
+python -m layoutlens.check_windows models/LayoutLens.onnx data/resplan-fp --start 377 --count 256
 ```
 
 The checker deduplicates images by hash and reuses the same two-view predictions for both scores. It lists affected drawing IDs in `regressions` and exits with status 1 if any drawing loses a match or gains a false positive for either class.

@@ -2,19 +2,30 @@
 
 [English](README.md) · **简体中文**
 
-**用本地 CPU 识别户型图中的墙、窗和门。** LayoutLens 通过 ONNX 模型生成带透明背景的 PNG。你可以把它叠加到原图上，也可以在自己的应用中直接读取每个像素的类别。
+**用本地 CPU 识别户型图中的墙、窗和门。** LayoutLens 生成带透明背景的 PNG 掩膜，可以叠加到原图上，也可以在应用中逐像素读取类别。
 
 ![两居室原图与 CPU 分割结果对照。绿色为墙，蓝色为窗，紫色为门。](examples/comparison.png)
 
-在这张[合成的两居室户型图](examples/plan.png)上，M2-DA 基础模型识别出了全部 4 扇门和 8 扇窗。右侧的预测结果已按原图比例还原。
+LayoutLens 在这张[合成的两居室户型图](examples/plan.png)上识别出了全部 **4 扇门和 8 扇窗**。右侧掩膜已还原到原图尺寸。
 
-[快速开始](#快速开始) · [掩膜格式](#掩膜格式) · [模型对比](#两种模型的区别) · [微调](#微调) · [评测记录](#评测记录)
+[快速开始](#快速开始) · [掩膜格式](#掩膜格式) · [门窗修复](#门窗修复) · [微调](#微调) · [评测记录](#评测记录)
 
 ## 快速开始
 
-使用 Python 3.11 或更高版本。以下命令在仓库根目录执行。模型权重需单独准备。
+推理只需一个模型文件。**[下载 LayoutLens.onnx](https://github.com/Li-Rui-Zhe/LayoutLens/releases/download/v0.1.0/LayoutLens.onnx)**（[v0.1.0](https://github.com/Li-Rui-Zhe/LayoutLens/releases/tag/v0.1.0)，93.2 MiB），在仓库根目录创建 `models/` 文件夹，将文件放入其中。
+
+<details>
+<summary>校验 LayoutLens.onnx 的 SHA-256</summary>
+
+```text
+5d7a80943f1d63af53c0c637b73d64624c36a885f535890da20d0c09f512d22b
+```
+
+</details>
 
 ### 1. 安装
+
+使用 Python 3.11 或更高版本，在仓库根目录执行以下命令。
 
 ```sh
 python -m venv .venv
@@ -24,39 +35,17 @@ python -m pip install .
 
 在 Windows PowerShell 中，将激活环境的命令换成 `.\.venv\Scripts\Activate.ps1`。
 
-### 2. 准备模型
-
-**已有兼容的 ONNX 模型**，安装基础依赖后直接到[第 3 步](#3-运行示例)，将模型路径换成自己的 `structure.onnx` 或 `LayoutLens.onnx` 路径。
-
-**第一次从上游权重导出**，先创建 `models/` 目录，从 [OpenBIM-FloorPlan-AI v1.0.0](https://github.com/Chunling1/OpenBIM-FloorPlan-AI/releases/tag/v1.0.0) 下载 [M2_DA_FT_v2_best.pt](https://github.com/Chunling1/OpenBIM-FloorPlan-AI/releases/download/v1.0.0/M2_DA_FT_v2_best.pt) 并放入该目录。执行一次以下命令即可生成基础模型。
+### 2. 运行示例
 
 ```sh
-python -m pip install ".[export]"
-python -m layoutlens.export models/M2_DA_FT_v2_best.pt models/structure.onnx
+python -m layoutlens.inference models/LayoutLens.onnx examples/plan.png outputs/mask.png
 ```
 
-导出需要相互兼容的 PyTorch 和 torchvision。如果 pip 找不到适合本机的版本，可以在支持的机器上执行这两条命令，再将导出的 `structure.onnx` 复制回本机的 `models/` 目录。
-
-<details>
-<summary>上游权重文件的 SHA-256</summary>
-
-```text
-cd7f41460ca1d3cc99bca9c61db8ac83d0381ddec385d55257e3ccb99967ffd7
-```
-
-</details>
-
-### 3. 运行示例
-
-```sh
-python -m layoutlens.inference models/structure.onnx examples/plan.png outputs/mask.png
-```
-
-程序自动创建输出目录。看到 `{"provider": "CPUExecutionProvider"}` 后，打开 `outputs/mask.png` 查看结果。换图时，把 `examples/plan.png` 改成自己的户型图路径即可。
+程序会自动创建输出目录。看到 `{"provider": "CPUExecutionProvider"}` 后，打开 `outputs/mask.png` 查看结果。处理自己的户型图时，替换 `examples/plan.png` 即可。
 
 ## 掩膜格式
 
-每个像素存储一个类别索引。掩膜尺寸与模型输入一致，M2-DA 为 512 × 512。
+示例输出一张 512 × 512 的索引 PNG，每个像素存储一个类别编号。掩膜尺寸由模型的输入尺寸决定。
 
 | 掩膜索引 | 含义 | 显示颜色 |
 |---|---|---|
@@ -77,18 +66,29 @@ Image.alpha_composite(plan, mask.convert("RGBA")).save("outputs/overlay.png")
 
 **无门通道**需要结合平面几何判断。透明像素也可能表示识别置信度低，判断能否通行时还要检查墙体是否连续、开口是否足够宽。
 
-## 两种模型的区别
+## 门窗修复
 
-| 模型 | CPU 推理流程 |
-|---|---|
-| `structure.onnx` | 使用原始 M2-DA 对户型图做一次分割。 |
-| `LayoutLens.onnx` | 将原图与水平镜像的预测按 7 比 3 融合，参照原始分割层复核门窗位置，并根据同图符号补窗。 |
-
-双输出模型保留原始分割层，第二个输出名沿用 `layoutsculpt_reference_logits`。[推理代码](layoutlens/inference.py)会据此检查门窗偏移、粘连、缺失和新增碎片。只读取第一个 ONNX 输出会跳过这些检查。
+LayoutLens 用同一个模型处理原图和水平镜像。将镜像结果翻回原方向后，程序按原图 70%、镜像 30% 融合预测，再参照原始分割层的结果复核门窗位置，最后根据同一张图上的窗户符号补回漏检的窗。
 
 ![补窗前后的同一区域。橙框中的绿色墙段被修正为蓝色窗户。](examples/window-recovery.png)
 
-**一张 256 × 256 户型图上漏掉的窗。** 左图橙框里的双线起初被识别为墙。LayoutLens 参照同一张图上的其他窗户，补回了右图中的蓝色窗段。在 [256 张图的评测](#resplan-fp-低分辨率户型图补窗)中，补窗让窗召回率从 **48.59% 提升到 54.75%**，两次评测的窗误报数均为 372。
+左图橙框里的双线起初被识别为墙，右图显示补回的窗。在 [256 张低分辨率户型图](#resplan-fp-低分辨率户型图补窗)上，补窗让窗召回率从 **48.59% 提升到 54.75%**，两次评测的窗误报数均为 372。
+
+<details>
+<summary>在应用中接入门窗修复</summary>
+
+在 Python 中调用 [`layoutlens.inference.predict`](layoutlens/inference.py) 即可得到修复后的类别掩膜。
+
+```python
+import onnxruntime as ort
+from layoutlens.inference import predict, read_image
+
+mask = predict(ort, "models/LayoutLens.onnx", read_image("examples/plan.png"))
+```
+
+`LayoutLens.onnx` 的两个输出分别来自微调后的分割层和原始分割层。推理代码用第二个输出 `layoutsculpt_reference_logits` 检查门窗偏移、粘连、缺失和新增碎片。仅读取第一个 ONNX 输出会跳过镜像融合、门窗复核和补窗。
+
+</details>
 
 <details>
 <summary>复测图中的案例</summary>
@@ -98,14 +98,41 @@ Image.alpha_composite(plan, mask.convert("RGBA")).save("outputs/overlay.png")
 按[评测说明](#resplan-fp-低分辨率户型图补窗)准备好数据和模型后，运行以下命令对比命中和误报数。
 
 ```sh
-python -m layoutlens.check_windows runs/first/LayoutLens.onnx data/resplan-fp --start 378 --count 1
+python -m layoutlens.check_windows models/LayoutLens.onnx data/resplan-fp --start 378 --count 1
 ```
 
 </details>
 
 ## 微调
 
-从单输出的 M2-DA 基础模型开始。按户型划分训练集、验证集和测试集，同一户型的不同版本放入同一组。每张 PNG 图对应一个同名的 TXT 标注文件。
+### 用上游权重运行示例
+
+创建 `models/` 目录，从 [OpenBIM-FloorPlan-AI v1.0.0](https://github.com/Chunling1/OpenBIM-FloorPlan-AI/releases/tag/v1.0.0) 下载 [M2_DA_FT_v2_best.pt](https://github.com/Chunling1/OpenBIM-FloorPlan-AI/releases/download/v1.0.0/M2_DA_FT_v2_best.pt) 并放入该目录。以下命令将原始 M2-DA 导出为 `structure.onnx`，并用它生成示例掩膜。
+
+```sh
+python -m pip install ".[export]"
+python -m layoutlens.export models/M2_DA_FT_v2_best.pt models/structure.onnx
+python -m layoutlens.inference models/structure.onnx examples/plan.png outputs/mask.png
+```
+
+基础模型只对原图做一次分割。打开 `outputs/mask.png` 查看结果，或继续用自己的标注数据微调，生成支持[门窗修复](#门窗修复)的 `LayoutLens.onnx`。
+
+<details>
+<summary>导出环境与上游权重校验</summary>
+
+导出需要相互兼容的 PyTorch 和 torchvision。如果 pip 找不到适合本机的版本，可以在支持的机器上执行前两条命令，再将导出的 `structure.onnx` 复制回本机的 `models/` 目录。
+
+`M2_DA_FT_v2_best.pt` 的 SHA-256 如下。
+
+```text
+cd7f41460ca1d3cc99bca9c61db8ac83d0381ddec385d55257e3ccb99967ffd7
+```
+
+</details>
+
+### 准备标注并训练
+
+按户型划分训练集、验证集和测试集，同一户型的不同版本放入同一组。每张 PNG 图对应一个同名的 TXT 标注文件。
 
 ```text
 data/
@@ -123,7 +150,7 @@ python -m layoutlens.evaluate models/structure.onnx data
 
 每轮使用新的输出目录。训练冻结特征提取网络，仅更新末层卷积的 580 个参数。程序按文件摘要去重，检查训练集和验证集之间的重复。
 
-训练结束后，查看 `validation.json` 中的 `selected.filename` 获取导出文件名。`selected` 为 `null` 表示本轮没有模型通过全部检查。通过后，用相同的测试集评测新模型，再运行示例。
+查看 `runs/first/validation.json` 中的 `selected.filename`。验证通过后，程序会导出 `runs/first/LayoutLens.onnx`，可直接将这个路径用于[快速开始](#快速开始)和评测命令。`selected` 为 `null` 表示本轮没有模型通过全部检查。
 
 ```sh
 python -m layoutlens.evaluate runs/first/LayoutLens.onnx data
@@ -145,9 +172,9 @@ python -m layoutlens.inference runs/first/LayoutLens.onnx examples/plan.png outp
 
 ### CubiCasa5K
 
-在 1,093 张 CubiCasa5K 图纸上回放 CPU 推理缓存，重新执行轮廓修复与评测。两版都统计所有符合尺寸条件的门窗，取消了按面积只取前 40 个的限制。三类平均 IoU 先汇总各类交并像素数，再对墙、窗、门等权平均。
+在 1,093 张 CubiCasa5K 图纸上回放 CPU 推理缓存，对比原始 M2-DA 与经过微调和轮廓修复的 LayoutLens。两版都统计所有符合尺寸条件的门窗，取消了按面积只取前 40 个的限制。三类平均 IoU 先汇总各类交并像素数，再对墙、窗、门等权平均。
 
-| 指标 | 原版 | 微调及轮廓修复 |
+| 指标 | 原始 M2-DA | LayoutLens |
 |---|---:|---:|
 | 三类平均 IoU | 78.91% | 79.70% |
 | 门命中 / 9,776 | 9,180 | 9,196 |
@@ -184,16 +211,12 @@ python -m layoutlens.inference runs/first/LayoutLens.onnx examples/plan.png outp
 
 ResPlan-FP 评测使用 `test.jsonl` 第 377 至 632 行（从 1 开始计数）。按图片文件摘要检查，与调参集没有重复。前 128 张使用 CPU 推理缓存回放，后 128 张通过下方命令直接评测。
 
-本次评测使用的 `LayoutLens.onnx` 的 SHA-256 如下。
+本次评测使用[快速开始](#快速开始)中提供的 v0.1.0 模型，文件摘要见该节。
 
-```text
-5d7a80943f1d63af53c0c637b73d64624c36a885f535890da20d0c09f512d22b
-```
-
-安装 `.[train]` 依赖后，把 ResPlan-FP 的 `test.jsonl` 和 `images_test.tar` 一起放入 `data/resplan-fp/`。使用实际双输出模型路径运行下方命令，可复测整个区间。结果会随权重变化。
+安装 `.[train]` 依赖后，把 ResPlan-FP 的 `test.jsonl` 和 `images_test.tar` 一起放入 `data/resplan-fp/`。使用实际的 `LayoutLens.onnx` 路径运行下方命令，可复测整个区间。结果会随权重变化。
 
 ```sh
-python -m layoutlens.check_windows runs/first/LayoutLens.onnx data/resplan-fp --start 377 --count 256
+python -m layoutlens.check_windows models/LayoutLens.onnx data/resplan-fp --start 377 --count 256
 ```
 
 检查器对同一张图复用一次双视角推理，按图片摘要去重。若任一张图中门或窗命中减少或误报增加，报告会在 `regressions` 中列出图纸 ID，命令以状态码 1 退出。
