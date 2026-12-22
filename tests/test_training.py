@@ -1,12 +1,19 @@
+import numpy as np
+import onnx
 import pytest
+from onnx import helper, numpy_helper
 from PIL import Image
 
+from layoutlens.export import convert_legacy
 from layoutlens.inference import read_image
 from layoutlens.train import (
+    add_reference_head,
     choose_candidate,
+    export_candidate,
     opening_counts,
     opening_metrics,
     read_pair,
+    validate,
 )
 
 
@@ -66,3 +73,58 @@ def test_better_average_cannot_hide_single_image_regression(failure):
     assert choose_candidate(results) == candidate
     candidate[failure] = [{"image": "plan", "kind": "door"}]
     assert choose_candidate(results) is None
+
+
+def test_validation_and_legacy_conversion_keep_only_fitted_head(tmp_path):
+    def value(name, channels):
+        return helper.make_tensor_value_info(
+            name, onnx.TensorProto.FLOAT, [1, channels, 128, 128]
+        )
+
+    def zeros(name, shape):
+        return numpy_helper.from_array(np.zeros(shape, dtype=np.float32), name)
+
+    graph = helper.make_graph(
+        [
+            helper.make_node("Conv", ["image", "decoder"], ["features"]),
+            helper.make_node(
+                "Conv", ["features", "kernel", "bias"], ["logits"], pads=[1] * 4
+            ),
+        ],
+        "test",
+        [value("image", 3)],
+        [value("logits", 4)],
+        [
+            zeros("decoder", (16, 3, 1, 1)),
+            zeros("kernel", (4, 16, 3, 3)),
+            zeros("bias", 4),
+        ],
+    )
+    model = helper.make_model(
+        graph, opset_imports=[helper.make_opsetid("", 17)], ir_version=9
+    )
+    image, labels = tmp_path / "plan.png", tmp_path / "plan.txt"
+    Image.new("RGB", (128, 128), "white").save(image)
+    labels.write_text("0 0 0 1 0 1 1 0 1\n")
+    fitted = np.zeros((4, 145), dtype=np.float32)
+    fitted[1, -1] = 5
+    results = validate(model, [(image, labels)], fitted)
+    assert results[2]["mean_iou"] > results[0]["mean_iou"]
+    assert model.graph == graph
+
+    candidate = tmp_path / "candidate.onnx"
+    export_candidate(model, fitted, results[2], candidate)
+    assert [o.name for o in onnx.load(candidate).graph.output] == ["logits"]
+
+    legacy, converted = tmp_path / "legacy.onnx", tmp_path / "converted.onnx"
+    add_reference_head(model)
+    onnx.save(model, legacy)
+    convert_legacy(legacy, converted)
+    actual = onnx.load(converted).graph
+    expected = onnx.load(candidate).graph
+    assert actual.output == expected.output
+    assert actual.node == expected.node
+    assert actual.initializer == expected.initializer
+    with pytest.raises(ValueError, match="separate"):
+        convert_legacy(legacy, legacy)
+    assert len(onnx.load(legacy).graph.output) == 2

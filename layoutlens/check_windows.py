@@ -1,4 +1,4 @@
-"""Compare window recovery on ResPlan-FP using one CPU inference per drawing."""
+"""Compare window recovery on ResPlan-FP using one prediction per drawing."""
 
 import argparse
 import hashlib
@@ -12,24 +12,18 @@ import numpy as np
 import onnxruntime as ort
 
 from .inference import (
-    REFERENCE_OUTPUT,
-    cpu_session,
+    Predictor,
+    add_device_argument,
+    device_diagnostics,
     image_tensor,
-    predict_tensor,
     read_image,
     recover_windows,
 )
 from .train import opening_counts, opening_metrics
 
 
-def check_windows(model, dataset, start, count):
-    session = cpu_session(ort, str(model))
-    outputs = session.get_outputs()
-    if len(outputs) != 2 or outputs[1].name != REFERENCE_OUTPUT:
-        raise ValueError(
-            "Window recovery checks require a dual-output LayoutLens model"
-        )
-    height, width = session.get_inputs()[0].shape[2:]
+def check_windows(model, dataset, start, count, device="cpu"):
+    predictor = Predictor(ort, str(model), device)
     seen = set()
     before, after, regressions = [], [], []
     improved = 0
@@ -60,8 +54,8 @@ def check_windows(model, dataset, start, count):
                         center = np.asarray(item["center"]) / row["frame"]
                         openings[kind].append(center * aspect)
 
-            tensor = image_tensor(image, width, height)
-            mask = predict_tensor(session, tensor, recover=False)
+            tensor = image_tensor(image, *predictor.size)
+            mask = predictor.predict_tensor(tensor, recover=False)
             previous = opening_counts(mask, openings, aspect)
             current = opening_counts(recover_windows(mask, tensor), openings, aspect)
             before.append(previous)
@@ -76,6 +70,7 @@ def check_windows(model, dataset, start, count):
     if not seen:
         raise ValueError("No floor plans found in the selected row range")
     return {
+        "provider": predictor.provider,
         "images": len(seen),
         "improved": improved,
         "regressions": regressions,
@@ -87,7 +82,7 @@ def check_windows(model, dataset, start, count):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "model", type=Path, help="Path to a dual-output LayoutLens model"
+        "model", type=Path, help="Path to a LayoutLens model"
     )
     parser.add_argument(
         "dataset", type=Path, help="Directory containing test.jsonl and images_test.tar"
@@ -101,10 +96,14 @@ def main():
         required=True,
         help="Number of rows to read before deduplication",
     )
+    add_device_argument(parser, default="cpu")
     args = parser.parse_args()
     if args.start < 1 or args.count < 1:
         parser.error("--start and --count must both be positive integers")
-    report = check_windows(args.model, args.dataset, args.start, args.count)
+    with device_diagnostics(parser):
+        report = check_windows(
+            args.model, args.dataset, args.start, args.count, args.device
+        )
     print(json.dumps(report, indent=2))
     if report["regressions"]:
         raise SystemExit(1)

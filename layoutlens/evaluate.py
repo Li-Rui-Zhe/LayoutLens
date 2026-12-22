@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import onnxruntime as ort
 
-from .inference import cpu_session, predict_tensor
+from .inference import Predictor, add_device_argument, device_diagnostics
 from .train import (
     confusion,
     metrics,
@@ -18,19 +18,19 @@ from .train import (
 )
 
 
-def evaluate(model, dataset):
+def evaluate(model, dataset, device="cpu"):
     pairs = unique_pairs(dataset, "test")
-    session = cpu_session(ort, str(model))
-    size = tuple(reversed(session.get_inputs()[0].shape[2:]))
+    predictor = Predictor(ort, str(model), device)
     total = np.zeros((4, 4), dtype=np.int64)
     detections = []
     for pair in pairs.values():
-        tensor, truth, openings, aspect = read_pair(pair, size)
-        mask = predict_tensor(session, tensor)
+        tensor, truth, openings, aspect = read_pair(pair, predictor.size)
+        mask = predictor.predict_tensor(tensor)
         total += confusion(truth, mask)
         detections.append(opening_counts(mask, openings, aspect))
 
     return {
+        "provider": predictor.provider,
         "images": len(pairs),
         "class_order": ["wall", "window", "door"],
         **metrics(total),
@@ -46,8 +46,11 @@ def main():
     parser.add_argument(
         "dataset", type=Path, help="Root with images/test and labels/test"
     )
+    add_device_argument(parser, default="cpu")
     args = parser.parse_args()
-    print(json.dumps(evaluate(args.model, args.dataset), indent=2))
+    with device_diagnostics(parser):
+        report = evaluate(args.model, args.dataset, args.device)
+    print(json.dumps(report, indent=2))
 
 
 if __name__ == "__main__":

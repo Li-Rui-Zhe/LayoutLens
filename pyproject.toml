@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "layoutlens"
 version = "0.1.0"
-description = "Segment walls, windows, and doors in floor plans on CPU with ONNX Runtime."
+description = "Segment walls, windows, and doors in floor plans with ONNX Runtime on CPU, CUDA, or Core ML."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -21,6 +21,14 @@ Repository = "https://github.com/Li-Rui-Zhe/LayoutLens"
 train = ["onnx>=1.18,<2", "scipy>=1.14,<2"]
 export = ["onnx>=1.18,<2", "torch>=2.6", "torchvision", "segmentation-models-pytorch>=0.4,<1"]
 test = ["pytest>=8"]
+
+# Run from the checkout with a single ONNX Runtime distribution.
+[dependency-groups]
+cuda = [
+    "numpy>=2,<3",
+    "onnxruntime-gpu[cuda,cudnn]>=1.23,<2",
+    "Pillow>=12,<15",
+]
 
 [tool.setuptools]
 packages = ["layoutlens"]
