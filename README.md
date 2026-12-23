@@ -1,6 +1,6 @@
 # LayoutLens
 
-**English** · [简体中文](README.zh-CN.md)
+[Simplified Chinese translation](README.zh-CN.md)
 
 **Segment walls, windows, and doors in floor plans.** LayoutLens runs locally on CPU or GPU and saves a transparent PNG mask.
 

@@ -1,6 +1,6 @@
 # LayoutLens
 
-[English](README.md) · **简体中文**
+简体中文译文 · [English](README.md)
 
 **用本地 CPU 或 GPU 识别户型图中的墙、窗和门，生成透明 PNG 掩膜。**
 

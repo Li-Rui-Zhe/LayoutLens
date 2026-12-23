@@ -1,6 +1,6 @@
 # 微调 LayoutLens
 
-[快速开始](README.zh-CN.md#快速开始) · [English](TRAINING.md)
+简体中文译文 · [English](TRAINING.md) · [快速开始](README.zh-CN.md#快速开始)
 
 在仓库根目录激活 Python 3.11 或更高版本的虚拟环境。训练只更新最后一层的 580 个参数。
 
@@ -107,6 +107,10 @@ python -m layoutlens.export --single-output models/LayoutLens.onnx models/Layout
 ```
 
 ## 开发
+
+代码、命令行提示、提交记录、发布说明和文档原文统一使用英文。简体中文译文放在 `*.zh-CN.md` 文件中。
+
+在仓库根目录安装开发依赖并运行测试。
 
 ```sh
 python -m pip install -e ".[train,test]"
