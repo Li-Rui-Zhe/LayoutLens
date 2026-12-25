@@ -1,6 +1,6 @@
 # LayoutLens
 
-[Security policy](SECURITY.md) · [Report a vulnerability privately](https://github.com/Li-Rui-Zhe/LayoutLens/security/advisories/new)
+English · [简体中文](README.zh-CN.md) · [Security policy](SECURITY.md) · [Report a vulnerability privately](https://github.com/Li-Rui-Zhe/LayoutLens/security/advisories/new)
 
 **Segment walls, windows, and doors in floor plans.** LayoutLens runs locally on CPU or GPU and saves a transparent PNG mask.
 
