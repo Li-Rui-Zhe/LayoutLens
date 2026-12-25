@@ -4,8 +4,8 @@
 
 Keep vulnerability details private until the maintainer has had a chance to investigate and coordinate a fix with you.
 
-1. Open [Security and quality](https://github.com/Li-Rui-Zhe/LayoutLens/security) and select **Report a vulnerability** if available.
-2. If the button is missing, [request a private contact method](https://github.com/Li-Rui-Zhe/LayoutLens/issues/new?title=Security%20contact%20request). A short message such as “How can I contact the maintainer privately?” is enough. Save technical details and attachments for the private conversation.
+1. Sign in to GitHub and [submit a private vulnerability report](https://github.com/Li-Rui-Zhe/LayoutLens/security/advisories/new).
+2. If the form is unavailable, [request a private contact method](https://github.com/Li-Rui-Zhe/LayoutLens/issues/new?title=Security%20contact%20request). A short message such as “How can I contact the maintainer privately?” is enough. Save technical details and attachments for the private conversation.
 
 Use [Issues](https://github.com/Li-Rui-Zhe/LayoutLens/issues) for general questions and segmentation errors, such as a missed window or a misplaced door.
 

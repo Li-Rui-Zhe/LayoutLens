@@ -1,6 +1,6 @@
 # Fine-tuning LayoutLens
 
-[Quick start](README.md#quick-start) · [Simplified Chinese translation](TRAINING.zh-CN.md)
+[Quick start](README.md#quick-start)
 
 Run these commands from the repository root in a Python 3.11+ virtual environment.
 
@@ -158,7 +158,7 @@ python -m layoutlens.export --single-output models/LayoutLens.onnx models/Layout
 
 ## Development
 
-Use English for code, CLI messages, commit messages, release notes, and documentation. Keep Simplified Chinese translations in `*.zh-CN.md` files.
+Use English for code, CLI messages, commit messages, release notes, and documentation.
 
 Install the development dependencies and run the tests from the repository root.
 
