@@ -2,7 +2,7 @@
 
 简体中文译文 · [English](TRAINING.md) · [快速开始](README.zh-CN.md#快速开始)
 
-在仓库根目录激活 Python 3.11 或更高版本的虚拟环境。训练只更新最后一层的 580 个参数。
+在仓库根目录激活 Python 3.11 或更高版本的虚拟环境。使用 `--full` 可从正式版 ONNX 开始[全参数训练和断点续训](TRAINING.md#full-network-training)。下文介绍默认的最后一层微调，共更新 580 个参数。
 
 ## 导出基础模型
 

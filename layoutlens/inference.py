@@ -95,6 +95,13 @@ def _open_session(ort, model, provider):
     return session
 
 
+def _open_gpu_session(ort, model, provider):
+    try:
+        return _open_session(ort, model, provider)
+    except Exception as exc:
+        raise DeviceError(f"Could not start {provider}: {exc}") from exc
+
+
 def _select_session(ort, model, device):
     if device == "cpu":
         return _open_session(ort, model, CPU)
@@ -110,18 +117,15 @@ def _select_session(ort, model, device):
                 else "Use a Core ML build of onnxruntime on macOS."
             )
             raise DeviceError(f"{provider} is unavailable. {hint}")
-        try:
-            return _open_session(ort, model, provider)
-        except Exception as exc:
-            raise DeviceError(f"Could not start {provider}: {exc}") from exc
+        return _open_gpu_session(ort, model, provider)
 
     for provider in GPU_PROVIDERS.values():
         if provider not in available:
             continue
         try:
-            return _open_session(ort, model, provider)
-        except Exception as exc:
-            warnings.warn(f"Skipping {provider}: {exc}", RuntimeWarning)
+            return _open_gpu_session(ort, model, provider)
+        except DeviceError as exc:
+            warnings.warn(f"Skipping {provider}: {exc.__cause__}", RuntimeWarning)
     return _open_session(ort, model, CPU)
 
 

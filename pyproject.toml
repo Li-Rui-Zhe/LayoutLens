@@ -11,7 +11,7 @@ license = "Apache-2.0"
 license-files = ["LICENSE", "third_party/LICENSE-OpenBIM"]
 requires-python = ">=3.11"
 dependencies = [
-    "numpy>=2,<3",
+    "numpy>=1.26,<3",
     "onnxruntime>=1.23,<2",
     "Pillow>=12,<15",
 ]
@@ -21,7 +21,16 @@ Repository = "https://github.com/Li-Rui-Zhe/LayoutLens"
 
 [project.optional-dependencies]
 train = ["onnx>=1.18,<2", "scipy>=1.14,<2"]
-export = ["onnx>=1.18,<2", "torch>=2.6", "torchvision", "segmentation-models-pytorch>=0.4,<1"]
+full = [
+    "onnx>=1.18,<2",
+    "scipy>=1.14,<2",
+    "numpy<2; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "torch>=2.2.2",
+    "torchvision",
+    "segmentation-models-pytorch>=0.4,<1",
+    "filelock>=3",
+]
+export = ["numpy>=2,<3", "onnx>=1.18,<2", "torch>=2.6", "torchvision", "segmentation-models-pytorch>=0.4,<1"]
 test = ["pytest>=8"]
 
 # Run from the checkout with a single ONNX Runtime distribution.
@@ -34,3 +43,6 @@ cuda = [
 
 [tool.setuptools]
 packages = ["layoutlens"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

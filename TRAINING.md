@@ -2,7 +2,44 @@
 
 [Quick start](README.md#quick-start) · [Simplified Chinese translation](TRAINING.zh-CN.md)
 
-Run these commands from the repository root in a Python 3.11+ virtual environment. Training fits 580 parameters in the final layer and freezes the rest of the network.
+Run these commands from the repository root in a Python 3.11+ virtual environment.
+
+## Full-network training
+
+Start with [LayoutLens.onnx](README.md#quick-start) and [paired PNGs and labels](#prepare-labels-and-train).
+Use Python 3.11 on Intel Macs. Install the optional training dependencies in a dedicated environment.
+
+```sh
+python -m pip install -e ".[full]"
+python -m layoutlens.train models/LayoutLens.onnx data runs/mixed --full --epochs 5
+python -m layoutlens.evaluate runs/mixed/best.onnx data --baseline models/LayoutLens.onnx --split val
+```
+
+Training uses PyTorch on CUDA, MPS or CPU in that order. Override with
+`--device cpu`, `--device mps` or `--device cuda`. Each epoch uses every
+training image once. Defaults are `--seed 73 --crop-fraction 0.7 --learning-rate 3e-5`.
+The trainer checks PyTorch and ONNX logits on a validation probe and scores
+each exported model with the CPU predictor.
+
+Resume from the last complete epoch by repeating the command with `--resume`.
+The epoch count is the total target. An interrupted epoch runs again.
+
+```sh
+python -m layoutlens.train models/LayoutLens.onnx data runs/mixed --full --resume --epochs 5
+```
+
+- `recipe.json` records input and split hashes, settings, device and PyTorch version. Resume checks these fields.
+- `epoch-N/` stores the single-output ONNX weights, optimizer state and validation metrics together.
+- `best.onnx` is the validation candidate with the smallest sum of increases
+  in missed doors, missed windows, false doors and false windows relative to
+  the starting model. Ties favor more exact plans, fewer opening errors,
+  then higher mean IoU.
+  `validation.json` lists the baseline, every epoch and the best epoch's opening check.
+  Review the full release criteria before deploying a candidate.
+
+## Output-layer fine-tuning
+
+The original command fits 580 parameters in the final layer and freezes the rest of the network.
 
 ## Export the base model
 
@@ -51,6 +88,8 @@ python -m layoutlens.inference runs/first/LayoutLens.onnx examples/plan.png outp
 
 ## Export criteria
 
+The output-layer trainer applies these checks before writing `LayoutLens.onnx`.
+
 - Mean intersection over union (IoU) must exceed both the original model and the original model with mirrored inference.
 - Each class must match or improve on the original model’s IoU, precision, and recall.
 - A single validation drawing with fewer matched doors or windows, or more false positives for either class, disqualifies the model.
@@ -58,6 +97,17 @@ python -m layoutlens.inference runs/first/LayoutLens.onnx examples/plan.png outp
 Among passing models, training prefers the fewest drawings with lower mean IoU, then the highest overall mean IoU.
 
 ## Evaluation
+
+Compare a candidate with the deployed model on the same validation drawings.
+
+```sh
+python -m layoutlens.evaluate runs/first/LayoutLens.onnx data --baseline models/LayoutLens.onnx --split val --device cpu
+```
+
+The top-level scores describe the candidate. `baseline` contains the reference scores.
+`opening_changes` groups drawing IDs by door and window hits and false positives.
+A drawing with both a gain and a loss counts as `mixed`. Review both `mixed` and
+`worsened` for regressions. Use `--split test` (the default) after fixing the candidate.
 
 Validation and evaluation match door and window centers one-to-one within each class. The distance tolerance is 1.5% of the drawing’s longer side. In `plan_openings`, `exact` counts drawings with every opening matched and zero false positives. `exact_rate` is the fraction from 0 to 1. A drawing can appear in both `with_misses` and `with_extras`.
 
