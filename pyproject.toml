@@ -8,7 +8,7 @@ version = "0.2.0"
 description = "Segment walls, windows, and doors in floor plans with ONNX Runtime on CPU, CUDA, or Core ML."
 readme = "README.md"
 license = "Apache-2.0"
-license-files = ["LICENSE", "third_party/LICENSE-OpenBIM"]
+license-files = ["LICENSE", "NOTICE", "third_party/LICENSE-OpenBIM"]
 requires-python = ">=3.11"
 dependencies = [
     "numpy>=1.26,<3",
